@@ -15,7 +15,8 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: PageProps<"/[lang]/nodes/[slug]">) {
   const [{ slug }, { lang }] = await Promise.all([params, getDict()]);
   const node = await getNode(slug);
-  return { title: node ? pick(node.name, lang) : slug };
+  if (!node) notFound();
+  return { title: pick(node.name, lang) };
 }
 
 export default async function NodePage({ params }: PageProps<"/[lang]/nodes/[slug]">) {

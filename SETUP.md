@@ -21,12 +21,12 @@
 5. 打開 `https://stone-weirs-commons.vercel.app/api/email/status`，看到 `{"provider":"gmail"}` 就完成了。
 
 運作方式：
-- FormHug 表單已設定 webhook：每筆新回覆會通知 `…/api/webhooks/formhug`，網站收到就寄信。
+- FormHug 表單已設定 webhook：每筆新回覆會通知 `…/api/webhooks/formhug`，網站核對通知密碼後寄信（密碼的設定見下面最後一點）。
 - 網站的 Join 表單送出時呼叫 `/api/join`，同樣立刻寄信（依介面語言寄中文或英文）。
 - 寄出的信會出現在你 Gmail 的「寄件備份」，回信會回到你的信箱。
-- 防濫用：同一個信箱 24 小時內只寄一次、每小時最多 60 封（`EMAIL_HOURLY_CAP`）；信中只使用表單的固定選項，不放填寫者自己打的文字。
+- 防濫用：同一個信箱一天只寄一次、每小時最多 60 封（`EMAIL_HOURLY_CAP`），接上 Supabase 後所有伺服器一起算；信中只使用表單的固定選項，不放填寫者自己打的文字。
 - Gmail 一般帳號每天約可寄 500 封，會議期間足夠。之後有自己的網域，可改用 Resend（`RESEND_API_KEY`、`EMAIL_FROM`）。
-- 想再加一層保護：自行設定 `FORMHUG_WEBHOOK_SECRET`，並在 FormHug 的 webhook 網址後面加上 `?key=同一串值`。
+- FormHug 通知密碼（必填，沒設定時 FormHug 報名者收不到歡迎信，網站的 Join 不受影響）：用 `openssl rand -hex 24` 產生一串，先在 FormHug 的 webhook 網址後面加上 `?key=這一串`，再到 Vercel 新增 `FORMHUG_WEBHOOK_SECRET` = 同一串，然後 Redeploy。
 
 ---
 
@@ -49,6 +49,7 @@
 1. 到 https://supabase.com 建立新專案。Region 建議選 **Northeast Asia (Tokyo)** 或 **Southeast Asia (Singapore)**。
 2. 左側 **SQL Editor** → New query → 貼上 `supabase/schema.sql` 的全部內容 → Run。
    （這份 SQL 已在 PostgreSQL 16 上測試過：建立資料表、權限規則，以及「Google 登入時自動建立會員資料」的觸發器。）
+   其中 `grant select, insert, delete on public.qa_logs to service_role;` 是讓網站的伺服器能在 `qa_logs` 記每日次數，少了它平台 AI 就不會啟用；資料庫先前已經建好的話，單獨執行這一行即可。
 3. **Project Settings → API**，複製：
    - Project URL → Vercel 環境變數 `NEXT_PUBLIC_SUPABASE_URL`
    - `anon` public key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
@@ -98,7 +99,7 @@
 ## AI 金鑰：使用者自己帶
 
 每位使用者可以在網站的 **AI 設定**（`/settings/ai`）加入自己的 Anthropic 或 OpenAI 金鑰，費用算在他們自己的帳戶。
-平台本身不需要 AI 金鑰；如果你想讓沒有金鑰的人也能用真正的模型，可以選擇性設定 `ANTHROPIC_API_KEY`（費用算你的）。
+平台本身不需要 AI 金鑰；如果你想讓沒有金鑰的人也能用真正的模型，可以選擇性設定 `ANTHROPIC_API_KEY`（費用算你的）。正式站要先接好 Supabase（步驟 2）才會用到這把金鑰，因為每日次數記在那裡；也請在供應商後台設定花費上限。
 架構細節見 [ARCHITECTURE.md](./ARCHITECTURE.md)。
 
 ---

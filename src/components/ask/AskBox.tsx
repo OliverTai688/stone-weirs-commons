@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useApi, useI18n } from "@/i18n/client";
 import { fmt } from "@/i18n/config";
 import type { Dict } from "@/i18n/dictionaries";
 
-interface Citation { id: string; nodeSlug: string; label: string }
-export type Engine = { kind: "demo" } | { kind: "llm"; provider: string; model: string; source: "user" | "platform" };
+interface Citation { id: string; nodeSlug: string; label: string; note?: string }
+export type Engine = { kind: "demo" } | { kind: "llm"; source: "user" | "platform" };
 interface Result {
   answer: string;
   citations: Citation[];
@@ -19,18 +19,18 @@ interface Result {
 interface Item { q: string; r?: Result; err?: string }
 
 const VISITOR_LIMIT = 3;
+const DRAFT = "ask_draft";
 
-export function engineLabel(e: Engine | undefined | null, t: Dict) {
-  if (!e || e.kind === "demo") return t.ask.engineDemo;
-  const name = e.provider === "anthropic" ? "Anthropic" : "OpenAI";
-  return `${name} ${e.model}${e.source === "user" ? t.ask.engineYours : t.ask.enginePlatform}`;
+/** Who answered, in words for a visitor; `demo` is what the tool does without an AI. */
+export function engineLabel(e: Engine | undefined | null, labels: Dict["ask"]["engine"]) {
+  return !e || e.kind === "demo" ? labels.demo : e.source === "user" ? labels.own : labels.ai;
 }
 
 function safeGet(k: string) {
   try { return localStorage.getItem(k); } catch { return null; }
 }
 
-export function AskBox({ suggestions, nodeSlug = "xinwu", initialQ = "", compact = false }: { suggestions: string[]; nodeSlug?: string; initialQ?: string; compact?: boolean }) {
+export function AskBox({ suggestions, nodeSlug = "xinwu", initialQ = "", compact = false, ownKey = false }: { suggestions: string[]; nodeSlug?: string; initialQ?: string; compact?: boolean; ownKey?: boolean }) {
   const { t, lang } = useI18n();
   const a = t.ask;
   const api = useApi();
@@ -40,19 +40,32 @@ export function AskBox({ suggestions, nodeSlug = "xinwu", initialQ = "", compact
   const [compare, setCompare] = useState(!compact);
   const [used, setUsed] = useState(0);
   const [signedIn, setSignedIn] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  // The box can be typed in before this script arrives. Until then the button is off, because the browser
+  // would submit the form by itself and reload the page without the question.
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
+    // Pick up what was typed before the script arrived
+    if (input.current?.value) setQ(input.current.value);
+    // or what was still waiting to be asked when the visitor went to sign up. Not on an exhibit screen: the next person is someone else.
+    else if (!compact) {
+      try { setQ((v) => v || (sessionStorage.getItem(DRAFT) ?? "")); } catch {}
+    }
+    setReady(true);
     try {
       const today = new Date().toISOString().slice(0, 10);
       const v = JSON.parse(localStorage.getItem("ask_quota") ?? "{}");
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- read quota from browser storage once
       setUsed(v.day === today ? v.n : 0);
       setSignedIn(Boolean(safeGet("demo_session")));
     } catch {}
-  }, []);
+  }, [compact]);
 
   // Demo (suggested) questions are unlimited; only custom questions count toward the visitor quota.
-  const blocked = !signedIn && used >= VISITOR_LIMIT;
+  // An exhibit screen is shared by many visitors, so the quota doesn't apply there,
+  // nor to people who use their own AI key.
+  const metered = !signedIn && !compact && !ownKey;
+  const blocked = metered && used >= VISITOR_LIMIT;
   const norm = (s: string) => s.trim().replace(/[?？\s]+$/u, "").toLowerCase();
   const isDemo = (question: string) => suggestions.some((s) => norm(s) === norm(question));
 
@@ -62,11 +75,12 @@ export function AskBox({ suggestions, nodeSlug = "xinwu", initialQ = "", compact
     setBusy(true);
     setItems((x) => [{ q: question }, ...x]);
     setQ("");
+    try { sessionStorage.removeItem(DRAFT); } catch {}
     try {
       const res = await api("/api/ask", { method: "POST", body: JSON.stringify({ question, nodeSlugs: [nodeSlug] }) });
       const r = (await res.json()) as Result;
       setItems((x) => [{ q: question, r }, ...x.slice(1)]);
-      if (!demo) {
+      if (metered && !demo) {
         const n = used + 1;
         setUsed(n);
         try { localStorage.setItem("ask_quota", JSON.stringify({ day: new Date().toISOString().slice(0, 10), n })); } catch {}
@@ -82,13 +96,13 @@ export function AskBox({ suggestions, nodeSlug = "xinwu", initialQ = "", compact
     <div>
       <form onSubmit={(e) => { e.preventDefault(); ask(q); }} className="flex gap-2">
         <input
+          ref={input}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder={a.placeholder}
           className="min-w-0 flex-1 rounded-full border border-slate-300 px-5 py-3 text-base outline-none focus:border-tide focus:ring-2 focus:ring-reef/40"
-          disabled={blocked}
         />
-        <button className="btn-dark shrink-0" disabled={busy || (blocked && !isDemo(q))}>{busy ? a.busy : a.submit}</button>
+        <button className="btn-dark shrink-0 disabled:opacity-60" disabled={!ready || busy || (blocked && !isDemo(q))}>{busy ? a.busy : a.submit}</button>
       </form>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {suggestions.map((s) => (
@@ -104,12 +118,12 @@ export function AskBox({ suggestions, nodeSlug = "xinwu", initialQ = "", compact
             {a.compare}
           </label>
         )}
-        {!signedIn && <span>{fmt(a.quota, { used: Math.min(used, VISITOR_LIMIT), limit: VISITOR_LIMIT })}</span>}
+        {metered && <span>{fmt(a.quota, { used: Math.min(used, VISITOR_LIMIT), limit: VISITOR_LIMIT })}</span>}
       </div>
 
       {blocked && (
         <div className="mt-4 rounded-2xl bg-foam p-4 text-sm">
-          {a.quotaDone} <Link href="/join?next=/ask" className="font-semibold text-tide underline">{a.quotaLogin}</Link>
+          {a.quotaDone} <Link href={`/join?by=email&next=${encodeURIComponent(nodeSlug === "xinwu" ? "/ask" : `/ask?node=${nodeSlug}`)}`} onClick={() => { try { sessionStorage.setItem(DRAFT, q); } catch {} }} className="font-semibold text-tide underline">{a.quotaLogin}</Link>
         </div>
       )}
 
@@ -130,7 +144,7 @@ export function AskBox({ suggestions, nodeSlug = "xinwu", initialQ = "", compact
                 )}
                 <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
                   <p className="text-xs font-bold text-emerald-700">
-                    {a.governed}<span className="ml-1 font-normal text-slate-500">・{engineLabel(it.r.engine, t)}</span>
+                    {a.governed}<span className="ml-1 font-normal text-slate-500">・{engineLabel(it.r.engine, a.engine)}</span>
                   </p>
                   <p className="mt-2 whitespace-pre-line text-sm leading-relaxed">{it.r.answer}</p>
                   {it.r.citations.length > 0 && (
@@ -141,6 +155,12 @@ export function AskBox({ suggestions, nodeSlug = "xinwu", initialQ = "", compact
                         </Link>
                       ))}
                     </div>
+                  )}
+                  {it.r.citations.some((c) => c.note) && (
+                    <details className="mt-2 text-xs leading-relaxed text-slate-600">
+                      <summary className="w-fit cursor-pointer py-1 text-slate-500 hover:text-tide">{a.note}</summary>
+                      {it.r.citations.map((c) => c.note && <p key={c.id} className="mt-1"><span className="font-semibold">{c.id}</span>　{c.note}</p>)}
+                    </details>
                   )}
                   {it.r.aiError && <p className="mt-2 text-xs text-amber-700">{it.r.aiError}</p>}
                   {!it.r.grounded && <p className="mt-2 text-xs text-slate-500">{a.notGrounded}</p>}

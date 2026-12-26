@@ -25,10 +25,9 @@ You can try both tools today, no account needed (about 5 minutes):
    https://stone-weirs-commons.vercel.app/en/nodes/xinwu
 
 What happens next:
-- 30 October 2026 — we demonstrate the first version at APCONF6.
-- After APCONF6 — the pilot round opens: you will be able to sign in with Google, create your own local node, and bring one story or collection.
+- Once sign-in opens — sign in with Google, create your own local node, and bring one story or collection.
 
-{If field_8 = "Yes, I would like to test it": "Since you'd like to test it, I'll get in touch about a pilot slot after the conference."
+{If field_8 = "Yes, I would like to test it": "Since you'd like to test it, I'll get in touch about a pilot slot."
  If field_8 = "Maybe — tell me more first": "Happy to tell you more — just reply to this email with any questions."
  Otherwise omit.}
 
@@ -44,4 +43,4 @@ Stone Weirs, Shared Futures · https://stone-weirs-commons.vercel.app
 Rules for the draft:
 - Write in English (the form is in English). Keep it under ~220 words.
 - Never invent details about the person, their institution or their collection; personalise only from their form answers.
-- Do not mention a session time or room for the 30 October demo unless Yu-Hsin has added it here.
+- Keep dates and one-off events out of the email: it is sent for every sign-up, whenever that is.

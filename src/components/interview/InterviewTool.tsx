@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Check, Mic, Play } from "lucide-react";
 import { engineLabel, type Engine } from "@/components/ask/AskBox";
 import { Link, useApi, useI18n } from "@/i18n/client";
 import { fmt } from "@/i18n/config";
 import { LazyConceptGraph as ConceptGraph } from "@/components/graph/LazyConceptGraph";
 import { crmMeta } from "@/lib/crm";
 import { demoScript, emptyState, facetLabels, openingQuestion, type Facet, type InterviewState, type Turn } from "@/lib/interview";
+
+/** The story someone chose to keep in this browser. Nothing is sent anywhere. */
+const SAVED = "interview_saved";
 
 export function InterviewTool() {
   const { t, lang: uiLang } = useI18n();
@@ -21,7 +25,10 @@ export function InterviewTool() {
   const [aiError, setAiError] = useState<string | undefined>();
   const [sel, setSel] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [note, setNote] = useState<"saved" | "resumed" | "saveFailed" | "copied" | "copyFailed" | null>(null);
+  const [kept, setKept] = useState(false);
   const chatEnd = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
   const stateRef = useRef(state);
   const turnsRef = useRef(turns);
   useEffect(() => {
@@ -30,11 +37,26 @@ export function InterviewTool() {
   }, [state, turns]);
 
   useEffect(() => {
+    // The box can be typed in before this script arrives: pick up what is already there
+    if (box.current?.value) setInput(box.current.value);
+    try {
+      const saved = JSON.parse(localStorage.getItem(SAVED) ?? "null") as { lang: "zh" | "en"; turns: Turn[]; state: InterviewState } | null;
+      if (!saved?.turns?.length || !saved.state?.entities) return;
+      setLang(saved.lang);
+      setTurns(saved.turns);
+      setState(saved.state);
+      setKept(true);
+      setNote("resumed");
+    } catch {}
+  }, []);
+
+  useEffect(() => {
     chatEnd.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [turns]);
 
   async function send(text: string) {
     if (!text.trim()) return;
+    setNote(null);
     setBusy(true);
     const next: Turn[] = [...turnsRef.current, { role: "user", content: text }];
     setTurns(next);
@@ -72,6 +94,40 @@ export function InterviewTool() {
     setState(s);
     stateRef.current = s;
     setSel(null);
+    setNote(null);
+  }
+
+  const hasStory = turns.some((x) => x.role === "user");
+  const storyText = () => turns.map((x) => `${x.role === "ai" ? "AI" : iv.you}${uiLang === "zh" ? "：" : ": "}${x.content}`).join("\n\n");
+
+  function save() {
+    try {
+      localStorage.setItem(SAVED, JSON.stringify({ lang, turns, state }));
+      setKept(true);
+      setNote("saved");
+    } catch {
+      setNote("saveFailed");
+    }
+  }
+  function forget() {
+    try { localStorage.removeItem(SAVED); } catch {}
+    setKept(false);
+    setNote(null);
+  }
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(storyText());
+      setNote("copied");
+    } catch {
+      setNote("copyFailed");
+    }
+  }
+  function download(content: string, type: string, name: string) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([content], { type }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
   const toggleConfirm = (id: string) =>
@@ -87,11 +143,7 @@ export function InterviewTool() {
         ...state.relations.map((r) => ({ "@id": `_:${r.from}`, [`crm:${r.property}`]: { "@id": `_:${r.to}` } })),
       ],
     };
-    const blob = new Blob([JSON.stringify(doc, null, 2)], { type: "application/ld+json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "story-concept-graph.jsonld";
-    a.click();
+    download(JSON.stringify(doc, null, 2), "application/ld+json", "story-concept-graph.jsonld");
   }
 
   const e = state.entities.find((x) => x.id === sel);
@@ -106,7 +158,7 @@ export function InterviewTool() {
           <div>
             <p className="text-sm font-bold">{iv.panelTitle}</p>
             <p className="text-xs text-slate-500">
-              {engine ? engineLabel(engine, t) : iv.ready}
+              {engine ? engineLabel(engine, iv.engine) : iv.ready}
               {(!engine || engine.kind === "demo") && <> ・<Link href="/settings/ai" className="text-tide hover:underline">{iv.addKey}</Link></>}
             </p>
             {aiError && <p className="text-xs text-amber-700">{aiError}</p>}
@@ -126,12 +178,12 @@ export function InterviewTool() {
           <div ref={chatEnd} />
         </div>
         <form onSubmit={(ev) => { ev.preventDefault(); send(input); }} className="border-t border-slate-100 p-3">
-          <textarea value={input} onChange={(ev) => setInput(ev.target.value)} rows={3} placeholder={iv.placeholder} className="w-full resize-none rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-tide" disabled={busy || playing}
+          <textarea ref={box} value={input} onChange={(ev) => setInput(ev.target.value)} rows={3} placeholder={iv.placeholder} className="w-full resize-none rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-tide" disabled={busy || playing}
             onKeyDown={(ev) => { if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); send(input); } }} />
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             <div className="flex gap-2">
-              <button type="button" onClick={playDemo} disabled={busy || playing} className="btn-outline !px-3 !py-1.5 text-xs">{iv.playDemo}</button>
-              <button type="button" disabled title={iv.uploadHint} className="btn-outline !px-3 !py-1.5 text-xs opacity-50">{iv.upload}</button>
+              <button type="button" onClick={playDemo} disabled={busy || playing} className="btn-outline !gap-1.5 !px-3 !py-1.5 text-xs"><Play aria-hidden className="h-3.5 w-3.5" />{iv.playDemo}</button>
+              <button type="button" disabled title={iv.uploadHint} className="btn-outline !gap-1.5 !px-3 !py-1.5 text-xs opacity-50"><Mic aria-hidden className="h-3.5 w-3.5" />{iv.upload}</button>
             </div>
             <button className="btn-dark !px-4 !py-1.5" disabled={busy || playing || !input.trim()}>{iv.send}</button>
           </div>
@@ -142,8 +194,8 @@ export function InterviewTool() {
       <section>
         <div className="mb-3 flex flex-wrap items-center gap-2">
           {facets.map((f) => (
-            <span key={f} className={`rounded-full px-2.5 py-1 text-xs font-medium ${state.coverage[f] ? "bg-tide text-white" : "bg-slate-100 text-slate-500"}`}>
-              {state.coverage[f] ? "✓ " : ""}{t.facets[f]}
+            <span key={f} className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${state.coverage[f] ? "bg-tide text-white" : "bg-slate-100 text-slate-500"}`}>
+              {state.coverage[f] && <Check aria-hidden className="h-3 w-3" />}{t.facets[f]}
             </span>
           ))}
           <span className="ml-auto text-xs text-slate-500">{fmt(iv.done, { done, total: facets.length })}</span>
@@ -170,7 +222,7 @@ export function InterviewTool() {
                 {e.description && e.description !== e.sourceQuote && <p className="mt-1 text-slate-600">{e.description}</p>}
                 <p className="mt-2 rounded-lg bg-sand p-2 text-xs text-slate-700"><span className="font-semibold">{iv.sourceSaid}</span>「{e.sourceQuote}」</p>
                 <div className="mt-2 flex gap-2">
-                  <button type="button" onClick={() => toggleConfirm(e.id)} className="btn-outline !px-3 !py-1 text-xs">{e.confirmed ? iv.unconfirm : iv.confirm}</button>
+                  <button type="button" onClick={() => toggleConfirm(e.id)} className="btn-outline !gap-1 !px-3 !py-1 text-xs">{e.confirmed ? iv.unconfirm : <><Check aria-hidden className="h-3.5 w-3.5" />{iv.confirm}</>}</button>
                   <button type="button" onClick={() => { remove(e.id); setSel(null); }} className="btn-outline !px-3 !py-1 text-xs !text-red-600">{iv.remove}</button>
                 </div>
               </>
@@ -178,10 +230,19 @@ export function InterviewTool() {
               <p className="text-slate-500">{iv.help}</p>
             )}
           </div>
-          <div className="flex flex-row gap-2 md:flex-col">
-            <button type="button" onClick={exportJsonLd} disabled={!state.entities.length} className="btn-outline !py-2 text-xs">{iv.export}</button>
-            <Link href="/join?next=/tools/interview" className="btn-primary !py-2 text-xs">{iv.submit}</Link>
-            <button type="button" onClick={reset} className="text-xs text-slate-500 hover:underline">{iv.restart}</button>
+          <div className="md:w-52">
+            <div className="flex flex-wrap items-center gap-2 md:flex-col md:items-stretch">
+              <button type="button" onClick={save} disabled={!hasStory || busy || playing} className="btn-primary !py-2 text-xs disabled:opacity-50">{iv.save}</button>
+              <button type="button" onClick={copy} disabled={!hasStory} className="btn-outline !py-2 text-xs disabled:opacity-50">{iv.copy}</button>
+              <button type="button" onClick={() => download(storyText(), "text/plain;charset=utf-8", "story.txt")} disabled={!hasStory} className="btn-outline !py-2 text-xs disabled:opacity-50">{iv.download}</button>
+              <button type="button" onClick={exportJsonLd} disabled={!state.entities.length} className="btn-outline !py-2 text-xs disabled:opacity-50">{iv.export}</button>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-slate-600">{iv.notSent}</p>
+            <p role="status" className="text-xs leading-relaxed text-slate-600">{note && iv[note]}</p>
+            <div className="mt-1 flex gap-4 text-xs text-slate-500">
+              <button type="button" onClick={reset} disabled={busy || playing} className="py-1 hover:underline">{iv.restart}</button>
+              {kept && <button type="button" onClick={forget} className="py-1 hover:underline">{iv.forget}</button>}
+            </div>
           </div>
         </div>
       </section>

@@ -325,6 +325,9 @@ create policy "steward manages relations" on public.relations for update using (
 
 -- embeddings & logs: server only (service role bypasses RLS); nothing for anon.
 create policy "own qa logs" on public.qa_logs for select using (user_id = auth.uid() or public.is_admin());
+-- Bypassing RLS is not a table privilege: the server needs its own grant to count daily AI uses and welcome mails here
+-- (src/server/shared-count.ts). Projects that don't auto-grant new tables would otherwise refuse it. Safe to run again.
+grant select, insert, delete on public.qa_logs to service_role;
 
 -- Note: entities.geo_tier = 'restricted' rows never carry coordinates; precise geometry lives only in nodes.geom,
 -- which is excluded from nodes_public. API routes must read nodes via nodes_public.

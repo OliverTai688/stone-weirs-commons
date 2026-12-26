@@ -1,3 +1,6 @@
+import { Suspense } from "react";
+import { Mail, MailCheck, MailX } from "lucide-react";
+import { SayMailOnce } from "@/components/auth/JoinedNote";
 import { Link } from "@/i18n/client";
 import { getDict } from "@/i18n/server";
 
@@ -6,8 +9,11 @@ export async function generateMetadata() {
   return { title: t.welcome.eyebrow, robots: { index: false } };
 }
 
-/** Landing page after the APCONF6 sign-up form (FormHug redirects here). */
-export default async function WelcomePage() {
+/**
+ * Landing page after signing up. The site's own form adds `?mail=` with what happened to the welcome email;
+ * the FormHug form redirects here without it.
+ */
+export default async function WelcomePage({ searchParams }: PageProps<"/[lang]/welcome">) {
   const { t } = await getDict();
   const w = t.welcome;
   return (
@@ -17,6 +23,9 @@ export default async function WelcomePage() {
           <p className="eyebrow !text-reef">{w.eyebrow}</p>
           <h1 className="mt-2 text-3xl font-bold md:text-4xl">{w.title}</h1>
           <p className="mt-3 max-w-2xl text-white/85">{w.sub}</p>
+          <Suspense fallback={<p className="mt-4 min-h-5" />}>
+            <MailNote searchParams={searchParams} />
+          </Suspense>
         </div>
       </section>
 
@@ -52,5 +61,19 @@ export default async function WelcomePage() {
         <p className="mt-8 text-sm text-slate-500">{w.contact}</p>
       </section>
     </div>
+  );
+}
+
+async function MailNote({ searchParams }: Pick<PageProps<"/[lang]/welcome">, "searchParams">) {
+  const [{ mail }, { t }] = await Promise.all([searchParams, getDict()]);
+  const notes = t.welcome.mail;
+  const key = typeof mail === "string" && Object.hasOwn(notes, mail) ? (mail as keyof typeof notes) : "unknown";
+  const Icon = key === "sent" ? MailCheck : key === "unknown" ? Mail : MailX;
+  return (
+    <p className="mt-4 flex max-w-2xl items-start gap-2 text-sm text-white/85">
+      <Icon aria-hidden className={`mt-0.5 h-4 w-4 shrink-0 ${key === "sent" ? "text-reef" : key === "unknown" ? "text-white/60" : "text-coral"}`} />
+      {notes[key]}
+      <SayMailOnce />
+    </p>
   );
 }
