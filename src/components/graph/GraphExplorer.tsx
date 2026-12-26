@@ -54,6 +54,7 @@ export function GraphExplorer({ entities, relations, nodeSlug }: { entities: Ent
             <h2 className="mt-1 text-lg font-bold">{pick(e.label, lang)}</h2>
             <p className="text-sm text-slate-500">{e.label[other]}</p>
             <p className="mt-3 text-sm leading-relaxed">{pick(e.description, lang)}</p>
+            {e.note && <p className="mt-2 text-xs leading-relaxed text-slate-500">{pick(e.note, lang)}</p>}
             {e.terms && (
               <div className="mt-3 rounded-xl bg-sand p-3 text-sm">
                 <p className="mb-1 text-xs font-bold text-slate-600">{g.localTerms}</p>

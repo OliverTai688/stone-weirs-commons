@@ -138,15 +138,23 @@ const DEEPEN = [
   { zh: "還有哪些和海有關的飲食或生活習慣，是這個社群特有的？", en: "Are there foods or daily practices tied to the sea that are special to this community?" },
 ];
 
-export function nextQuestion(state: InterviewState, lang: "zh" | "en", userTurns = 99) {
-  const missing = ORDER.find((f) => !state.coverage[f]);
+/** Each question is asked once. An answer the extractor finds nothing in is still an answer, so the next one follows. */
+export function nextQuestion(state: InterviewState, lang: "zh" | "en", turns: Turn[] = []) {
+  const said = new Set(turns.filter((t) => t.role === "ai").map((t) => t.content));
+  const asked = (q: { zh: string; en: string }) => said.has(q.zh) || said.has(q.en);
+  const missing = ORDER.filter((f) => !state.coverage[f]);
+  const next = missing.find((f) => !asked(QUESTIONS[f]));
   // Keep governance as the closing question: deepen the story first while it is still short.
-  if (missing === "governance" && userTurns <= DEEPEN.length + 1) return DEEPEN[Math.max(0, userTurns - 2) % DEEPEN.length][lang];
-  if (!missing)
+  const deeper = turns.filter((t) => t.role === "user").length <= DEEPEN.length + 1 && DEEPEN.find((q) => !asked(q));
+  if (next === "governance" && deeper) return deeper[lang];
+  if (next) return QUESTIONS[next][lang];
+  if (missing.length)
     return lang === "zh"
-      ? "謝謝你！七個面向都有基本資訊了。請在右邊的概念圖確認 AI 推測的節點（虛線），確認後就可以送給節點管理者審查。"
-      : "Thank you! All seven facets have basic information. Please confirm the AI-inferred items (dashed) on the map, then submit for review.";
-  return QUESTIONS[missing][lang];
+      ? "謝謝你！題目都問完了。還想到什麼可以繼續說，或在概念圖上確認推測的節點（虛線），再存在這台裝置，或複製、下載帶走。"
+      : "Thank you! That's every question. Add anything else you think of, or confirm the inferred items (dashed) on the map, then save it on this device, copy it or download it.";
+  return lang === "zh"
+    ? "謝謝你！七個面向都有基本資訊了。請在概念圖上確認推測的節點（虛線），確認後可以存在這台裝置，或複製、下載帶走。"
+    : "Thank you! All seven facets have basic information. Please confirm the inferred items (dashed) on the map, then save it on this device, copy it or download it.";
 }
 
 export const LLM_SYSTEM = `You are a gentle oral-history interviewer helping a community member turn their story into a CIDOC-CRM concept graph.

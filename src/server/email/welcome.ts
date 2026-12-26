@@ -65,8 +65,8 @@ export function buildWelcome(i: WelcomeInput): Mail {
             map: ["瀏覽新屋概念圖", "每筆紀錄的出處、同意狀態與地理隱私都看得到"],
           } as Record<string, [string, string]>,
           nextTitle: "接下來：",
-          next: ["2026 年 10 月 30 日：在 APCONF6 展示第一版。", "APCONF6 之後：pilot 正式開始，你可以用 Google 登入、建立自己的在地節點，帶一則故事或一批收藏來試。"],
-          pilot: i.pilot === FORM_CHOICES.pilotYes ? "你表示想參加測試，會議結束後我會再聯絡你安排 pilot。" : i.pilot === FORM_CHOICES.pilotMaybe ? "想多了解的話，直接回覆這封信問我就好。" : "",
+          next: ["開放登入之後：用 Google 登入、建立自己的在地節點，帶一則故事或一批收藏來試。"],
+          pilot: i.pilot === FORM_CHOICES.pilotYes ? "你表示想參加測試，我會再聯絡你安排 pilot。" : i.pilot === FORM_CHOICES.pilotMaybe ? "想多了解的話，直接回覆這封信問我就好。" : "",
           rough: "這是 TRL-3 階段的 pilot，難免有粗糙的地方，歡迎直接回信告訴我們你想改什麼。",
           sign: ["Yu-Hsin TAI", "代表 Chen-Min LAI、Jen-Fu LEE、Yun-Fang CHANG", "石滬・共享未來 Stone Weirs, Shared Futures"],
         }
@@ -82,8 +82,8 @@ export function buildWelcome(i: WelcomeInput): Mail {
             map: ["Explore the Xinwu concept map", "sources, consent status and geo-privacy for every record"],
           } as Record<string, [string, string]>,
           nextTitle: "What happens next:",
-          next: ["30 October 2026 — we demonstrate the first version at APCONF6.", "After APCONF6 — the pilot round opens: you will be able to sign in with Google, create your own local node, and bring one story or collection."],
-          pilot: i.pilot === FORM_CHOICES.pilotYes ? "Since you'd like to test it, I'll get in touch about a pilot slot after the conference." : i.pilot === FORM_CHOICES.pilotMaybe ? "Happy to tell you more — just reply to this email with any questions." : "",
+          next: ["Once sign-in opens — sign in with Google, create your own local node, and bring one story or collection."],
+          pilot: i.pilot === FORM_CHOICES.pilotYes ? "Since you'd like to test it, I'll get in touch about a pilot slot." : i.pilot === FORM_CHOICES.pilotMaybe ? "Happy to tell you more — just reply to this email with any questions." : "",
           rough: "The site is a pilot at TRL-3, so expect rough edges — and please tell us what you would change. Simply reply to this email.",
           sign: ["Yu-Hsin TAI", "on behalf of Chen-Min LAI, Jen-Fu LEE and Yun-Fang CHANG", "Stone Weirs, Shared Futures"],
         };

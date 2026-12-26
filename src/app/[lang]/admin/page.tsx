@@ -1,13 +1,17 @@
+import { notFound } from "next/navigation";
 import { AdminContacts } from "@/components/auth/AdminContacts";
 import { getDict } from "@/i18n/server";
 import { listProfiles } from "@/server/repo";
 
 export async function generateMetadata() {
+  if (process.env.NODE_ENV !== "development") notFound();
   const { t } = await getDict();
   return { title: t.admin.title, robots: { index: false } };
 }
 
+/** Local development only until sign-in exists; then replace this with a check for role === "admin". */
 export default async function AdminPage() {
+  if (process.env.NODE_ENV !== "development") notFound();
   const [{ t }, seed] = await Promise.all([getDict(), listProfiles()]);
   return (
     <div className="container-page py-10">

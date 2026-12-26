@@ -1,8 +1,11 @@
 import { Suspense } from "react";
 import { AskBox } from "@/components/ask/AskBox";
+import { JoinedNote } from "@/components/auth/JoinedNote";
 import { demoQuestions } from "@/data/xinwu";
 import { dataKey } from "@/i18n/config";
 import { getDict } from "@/i18n/server";
+import { getUserKey } from "@/server/ai/keystore";
+import { getSession } from "@/server/session";
 
 export async function generateMetadata() {
   const { t } = await getDict();
@@ -29,5 +32,11 @@ async function AskInner({ searchParams, suggestions }: PageProps<"/[lang]/ask"> 
   const sp = await searchParams;
   const node = typeof sp.node === "string" ? sp.node : "xinwu";
   const q = typeof sp.q === "string" ? sp.q : "";
-  return <AskBox suggestions={suggestions} nodeSlug={node} initialQ={q} />;
+  const ownKey = (await getUserKey(await getSession())) !== null;
+  return (
+    <>
+      <JoinedNote />
+      <AskBox suggestions={suggestions} nodeSlug={node} initialQ={q} ownKey={ownKey} />
+    </>
+  );
 }

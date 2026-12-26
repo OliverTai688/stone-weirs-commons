@@ -13,7 +13,8 @@ interface LlmOut {
 }
 
 export async function POST(req: Request) {
-  const { turns, state, lang } = (await req.json()) as Body;
+  const { turns, state, lang } = ((await req.json().catch(() => null)) ?? {}) as Body;
+  if (!Array.isArray(turns) || !Array.isArray(state?.entities) || !Array.isArray(state.relations)) return Response.json({ error: "invalid" }, { status: 400 });
   const last = turns[turns.length - 1];
   if (!last || last.role !== "user" || last.content.length > 4000) return Response.json({ error: "invalid" }, { status: 400 });
   const turnIndex = turns.length - 1;
@@ -40,14 +41,13 @@ export async function POST(req: Request) {
           if (a && b && a.id !== b.id) s.relations.push({ id: `R${s.relations.length + 1}`, from: a.id, to: b.id, property: r.property, label: r.label, confirmed: false });
         }
         s.coverage = { ...s.coverage, ...(out.coverage ?? {}) };
-        return Response.json({ state: s, question: out.nextQuestion || nextQuestion(s, lang), mode: "llm", engine: engineOf(ai) });
+        return Response.json({ state: s, question: out.nextQuestion || nextQuestion(s, lang, turns), mode: "llm", engine: engineOf(ai) });
       }
-      aiError = lang === "zh" ? "AI 回傳的格式無法解析，這一輪改用示範引擎。" : "The AI reply couldn't be parsed, so this turn used the demo engine.";
+      aiError = lang === "zh" ? "AI 這次的回覆讀不出來，已改用內建的題目接著問。" : "The AI's reply couldn't be read, so the built-in questions carry on.";
     } catch (err) {
-      aiError = describeAiError(err, lang);
+      aiError = describeAiError(err, lang, ai.source, "interview");
     }
   }
   const s = demoExtract(state, last.content, turnIndex, lang);
-  const userTurns = turns.filter((t) => t.role === "user").length;
-  return Response.json({ state: s, question: nextQuestion(s, lang, userTurns), mode: "demo", engine: engineOf(null), aiError });
+  return Response.json({ state: s, question: nextQuestion(s, lang, turns), mode: "demo", engine: engineOf(null), aiError });
 }

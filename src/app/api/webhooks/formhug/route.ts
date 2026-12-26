@@ -7,7 +7,7 @@ import { sendWelcome } from "@/server/email/send-welcome";
  * FormHug → site: called by the form's webhook on every new entry (entry_created).
  * Sends the welcome email from the site itself. FormHug does not sign webhooks, so:
  *  - only the configured form is accepted,
- *  - an optional shared key (?key=, env FORMHUG_WEBHOOK_SECRET) can be required,
+ *  - the shared key (?key=, env FORMHUG_WEBHOOK_SECRET) is required; until it is set, this route sends nothing,
  *  - per-recipient / hourly limits apply (see server/email/limits.ts).
  */
 interface Payload {
@@ -15,9 +15,7 @@ interface Payload {
   data?: { form?: string; entry?: Record<string, unknown> };
 }
 
-function keyMatches(given: string | null) {
-  const secret = process.env.FORMHUG_WEBHOOK_SECRET;
-  if (!secret) return true;
+function keyMatches(given: string | null, secret: string) {
   if (!given) return false;
   const a = Buffer.from(given);
   const b = Buffer.from(secret);
@@ -25,7 +23,12 @@ function keyMatches(given: string | null) {
 }
 
 export async function POST(req: Request) {
-  if (!keyMatches(new URL(req.url).searchParams.get("key"))) return Response.json({ error: "forbidden" }, { status: 403 });
+  const secret = process.env.FORMHUG_WEBHOOK_SECRET;
+  if (!secret) {
+    console.warn("[welcome-email] FORMHUG_WEBHOOK_SECRET is not set; FormHug entries get no welcome email");
+    return Response.json({ error: "not configured" }, { status: 503 });
+  }
+  if (!keyMatches(new URL(req.url).searchParams.get("key"), secret)) return Response.json({ error: "forbidden" }, { status: 403 });
   let body: Payload;
   try {
     body = (await req.json()) as Payload;
